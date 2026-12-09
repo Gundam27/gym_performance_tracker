@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gym Performance Tracker</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17212b; background: #f3f6f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #153d37; color: white; padding: 1.4rem max(1rem, calc((100% - 1050px) / 2)); }
+    header h1 { margin: 0; font-size: 1.55rem; }
+    header p { margin: .35rem 0 0; color: #d3e6df; }
+    main { max-width: 1050px; margin: 1.5rem auto; padding: 0 1rem 2rem; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+    section { background: white; border: 1px solid #dfe6e9; border-radius: 10px; padding: 1.1rem; box-shadow: 0 2px 8px #18312a0a; }
+    h2 { margin: 0 0 1rem; font-size: 1.15rem; }
+    form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: end; }
+    label { display: grid; gap: .3rem; font-size: .88rem; color: #44535c; }
+    input, select { width: 100%; padding: .6rem; border: 1px solid #cbd5da; border-radius: 6px; font: inherit; }
+    button { border: 0; border-radius: 6px; background: #176957; color: white; padding: .65rem .9rem; font: inherit; font-weight: 600; cursor: pointer; }
+    button:hover { background: #105544; }
+    form button, .wide { grid-column: 1 / -1; }
+    .message { min-height: 1.3rem; margin: .75rem 0 0; color: #176957; font-size: .9rem; white-space: pre-wrap; }
+    .error { color: #b42318; }
+    .results { margin: .8rem 0 0; padding: 0; list-style: none; }
+    .results li { padding: .55rem 0; border-top: 1px solid #edf0f2; font-size: .9rem; }
+    .muted { color: #697780; }
+    [hidden] { display: none !important; }
+    .account-bar { max-width: 1050px; margin: 1rem auto 0; padding: 0 1rem; display: flex; justify-content: flex-end; align-items: center; gap: .75rem; }
+    .account-bar p { margin: 0; color: #44535c; }
+    .secondary-button { background: #64737b; }
+    .secondary-button:hover { background: #4c5a62; }
+    .trend-chart { margin: .9rem 0; min-width: 0; }
+    .trend-chart svg { display: block; width: 100%; height: auto; overflow: visible; font: 12px system-ui, sans-serif; }
+    .trend-chart .chart-gridline { stroke: #e4eaec; stroke-width: 1; }
+    .trend-chart .chart-axis { stroke: #84939a; stroke-width: 1.2; }
+    .trend-chart .chart-label { fill: #596971; }
+    .trend-chart .chart-line { fill: none; stroke: #176957; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+    .trend-chart .chart-point { fill: #318b70; stroke: white; stroke-width: 2; }
+    .trend-chart .chart-point.endpoint { fill: #b35423; r: 6; }
+    .trend-summary { margin: 0 0 .45rem; color: #44535c; font-size: .9rem; }
+    .trend-summary strong { color: #153d37; }
+    .chart-empty { margin: .6rem 0; padding: 1rem; border: 1px dashed #cbd5da; border-radius: 6px; color: #697780; text-align: center; }
+    .workspace-nav { max-width: 1050px; margin: 1rem auto 0; padding: 0 1rem; display: flex; gap: .5rem; }
+    .workspace-nav a { color: #176957; padding: .55rem .85rem; border-radius: 6px; font-weight: 650; text-decoration: none; }
+    .workspace-nav a[aria-current="page"] { color: white; background: #176957; }
+    #benchmark-main { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    #benchmark-main > section, #benchmark-results, #benchmark-results > section { min-width: 0; }
+    .benchmark-controls { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 1rem; }
+    .benchmark-controls button { grid-column: 1 / -1; }
+    .benchmark-dataset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+    .table-scroll { max-width: 100%; overflow-x: auto; }
+    .comparison-table { width: 100%; border-collapse: collapse; min-width: 850px; font-size: .88rem; }
+    .comparison-table th, .comparison-table td { padding: .65rem; text-align: left; vertical-align: top; border-bottom: 1px solid #e6ecee; }
+    .comparison-table th { background: #f3f6f8; white-space: nowrap; }
+    .runtime-bar-track { height: .55rem; min-width: 100px; margin-top: .35rem; background: #e7edef; border-radius: 999px; overflow: hidden; }
+    .runtime-bar { height: 100%; min-width: 2px; background: #318b70; border-radius: inherit; }
+    .correctness { font-weight: 700; color: #176957; white-space: nowrap; }
+    .correctness.fail { color: #b42318; }
+    .why-copy { min-width: 220px; }
+    @media (max-width: 520px) { form { grid-template-columns: 1fr; } form button { grid-column: auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gym Performance Tracker</h1>
+    <p>Log sets, review strength progress, and get a conservative next-session target.</p>
+  </header>
+  <main id="auth-view">
+    <section>
+      <h2>Log in</h2>
+      <form id="login-form">
+        <label class="wide">Username<input name="username" autocomplete="username" required></label>
+        <label class="wide">Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Log in</button>
+      </form>
+      <p class="message" id="login-message" role="status"></p>
+    </section>
+    <section>
+      <h2>Register</h2>
+      <form id="register-form">
+        <label class="wide">Username<input name="username" autocomplete="username" required></label>
+        <label class="wide">Password<input name="password" type="password" autocomplete="new-password" required></label>
+        <button type="submit">Create account</button>
+      </form>
+      <p class="message" id="register-message" role="status"></p>
+    </section>
+    <p class="message wide" id="auth-message" role="status"></p>
+  </main>
+
+  <div id="tracker-workspace" hidden>
+    <div class="account-bar">
+      <p>Signed in as <strong id="signed-in-user"></strong></p>
+      <button id="logout-button" type="button">Log out</button>
+    </div>
+    <nav id="workspace-nav" class="workspace-nav" aria-label="Tracker pages">
+      <a href="/" data-page="dashboard">Workout Tracker</a>
+      <a href="/benchmarks" data-page="benchmarks">Algorithm Comparison</a>
+    </nav>
+    <main id="tracker-main">
+      <section>
+        <h2>Log a workout set</h2>
+        <form id="log-form">
+          <label>Date<input name="date" type="date" required></label>
+          <label>Exercise<input name="exercise" required placeholder="e.g. Bench Press"></label>
+          <label>Target Rep Range<input name="rep_range" placeholder="8-12 (default)"></label>
+          <label>Set number<input name="set_number" type="number" min="1" step="1" required></label>
+          <label>Load (kg)<input name="load" type="number" min="0.01" step="any" required></label>
+          <label>Reps<input name="reps" type="number" min="1" step="1" required></label>
+          <button type="submit">Save set</button>
+          <button id="reset-log-form" class="secondary-button" type="button">Clear / Reset Form</button>
+        </form>
+        <p class="message" id="log-message" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Search workout history</h2>
+        <form id="history-form">
+          <label class="wide">Exercise<input name="exercise" required placeholder="e.g. Bench Press"></label>
+          <label>From (optional)<input name="start_date" type="date"></label>
+          <label>To (optional)<input name="end_date" type="date"></label>
+          <button type="submit">Search history</button>
+        </form>
+        <div id="history-trend" class="trend-chart" role="region" aria-label="e1RM progression trend"></div>
+        <ul class="results" id="history-results"></ul>
+        <p class="message" id="history-message" role="status"></p>
+      </section>
+
+      <section>
+        <h2>e1RM and PR rankings</h2>
+        <form id="analytics-form">
+          <label class="wide">Exercise<input name="exercise" required placeholder="e.g. Bench Press"></label>
+          <label>Range from (optional)<input name="start_date" type="date"></label>
+          <label>Range to (optional)<input name="end_date" type="date"></label>
+          <button type="submit">Show analytics</button>
+        </form>
+        <p class="muted">Range-best e1RM is shown when both dates are entered.</p>
+        <ul class="results" id="analytics-results"></ul>
+        <p class="message" id="analytics-message" role="status"></p>
+        <ol class="results" id="pr-results"></ol>
+      </section>
+
+      <section>
+        <h2>Next-session recommendation</h2>
+        <form id="recommend-form">
+          <label class="wide">Exercise<input name="exercise" required placeholder="e.g. Bench Press"></label>
+          <label class="wide">Target Rep Range<input name="rep_range" placeholder="8-12 (default)"></label>
+          <button type="submit">Get recommendation</button>
+        </form>
+        <p class="message" id="recommend-message" role="status"></p>
+      </section>
+    </main>
+    <main id="benchmark-main" hidden>
+      <section>
+        <h2>Algorithm Comparison</h2>
+        <p class="muted">Run verified comparisons on synthetic records only. Timings use time.perf_counter(); no workout history is included. Ranking compares one representative exercise's records from each dataset.</p>
+        <form id="benchmark-form" class="benchmark-controls">
+          <label>Dataset size
+            <select name="dataset_size">
+              <option value="100">100 records</option>
+              <option value="1000">1,000 records</option>
+              <option value="10000">10,000 records</option>
+              <option value="all">Run All</option>
+            </select>
+          </label>
+          <label>Comparison task
+            <select name="task">
+              <option value="lookup">Lookup</option>
+              <option value="ranking">Sorting / Top-K Ranking</option>
+              <option value="range">Date-Range / Progression Query</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+          <button id="run-benchmark-button" type="submit">Run Comparison</button>
+        </form>
+        <p class="message" id="benchmark-message" role="status"></p>
+        <div id="benchmark-results" class="benchmark-dataset" aria-live="polite"></div>
+      </section>
+      <section>
+        <h2>Why We Picked These</h2>
+        <ul class="results">
+          <li><strong>Hash table:</strong> average O(1) exercise-bucket access makes it a good fit for history lookup; ordered output adds sorting cost.</li>
+          <li><strong>Max-heap:</strong> heapify plus extracting only k records avoids a full ranking when displaying a small top-k list. Merge Sort, Quick Sort, and Insertion Sort show full-sort trade-offs.</li>
+          <li><strong>Segment tree + binary search:</strong> supports O(log N) range-maximum queries after build and can update session values; the linear scan is a simple baseline.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+  <script>
+    let activeUsername = null;
+    let lastLoggedEntry = null;
+    let repRanges = Object.create(null);
+
+    const formatRecord = record =>
+      `${record.date} · set ${record.set_number} · ${record.load} kg × ${record.reps} reps · e1RM ${record.e1rm.toFixed(1)} kg`;
+
+    function buildDailyTrendFromRecords(records) {
+      const bestByDate = new Map();
+      for (const record of records) {
+        const load = Number(record.load);
+        const reps = Number(record.reps);
+        const e1rm = Number.isFinite(load) && Number.isFinite(reps)
+          ? load * (1 + reps / 30)
+          : Number(record.e1rm);
+        if (!record.date || !Number.isFinite(e1rm)) continue;
+        bestByDate.set(
+          record.date,
+          Math.max(e1rm, bestByDate.get(record.date) ?? Number.NEGATIVE_INFINITY)
+        );
+      }
+      return [...bestByDate.entries()]
+        .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
+        .map(([date, best_e1rm]) => ({ date, best_e1rm }));
+    }
+
+    function renderE1rmTrend(points, hasMatchingRecords = false) {
+      points = Array.isArray(points) ? points : [];
+      const container = document.getElementById("history-trend");
+      container.replaceChildren();
+      if (!points.length) {
+        const emptyState = document.createElement("p");
+        emptyState.className = "chart-empty";
+        emptyState.textContent = hasMatchingRecords
+          ? "Trend data could not be calculated."
+          : "No data to chart.";
+        container.append(emptyState);
+        return;
+      }
+
+      const svgNamespace = "http://www.w3.org/2000/svg";
+      const width = 800;
+      const height = 360;
+      const margin = { top: 24, right: 24, bottom: 66, left: 76 };
+      const plotWidth = width - margin.left - margin.right;
+      const plotHeight = height - margin.top - margin.bottom;
+      const values = points.map(point => point.best_e1rm);
+      const observedMin = Math.min(...values);
+      const observedMax = Math.max(...values);
+      const observedRange = observedMax - observedMin;
+      const padding = observedRange
+        ? observedRange * 0.1
+        : Math.max(2, Math.abs(observedMax) * 0.05);
+      const yMin = Math.max(0, observedMin - padding);
+      const yMax = observedMax + padding;
+      const yRange = Math.max(1, yMax - yMin);
+      const xPosition = index => points.length === 1
+        ? margin.left + plotWidth / 2
+        : margin.left + index / (points.length - 1) * plotWidth;
+      const yPosition = value =>
+        margin.top + (yMax - value) / yRange * plotHeight;
+      const createSvgElement = (name, attributes, text) => {
+        const element = document.createElementNS(svgNamespace, name);
+        for (const [attribute, value] of Object.entries(attributes || {})) {
+          element.setAttribute(attribute, value.toString());
+        }
+        if (text !== undefined) element.textContent = text;
+        return element;
+      };
+
+      const summary = document.createElement("p");
+      summary.className = "trend-summary";
+      if (points.length === 1) {
+        summary.append(document.createTextNode("One session: "));
+        const best = document.createElement("strong");
+        best.textContent = `${points[0].date} · ${points[0].best_e1rm.toFixed(2)} kg`;
+        summary.append(best, document.createTextNode(" (no change comparison yet)."));
+      } else {
+        const first = points[0];
+        const latest = points[points.length - 1];
+        const change = latest.best_e1rm - first.best_e1rm;
+        const changeLabel = `${change > 0 ? "+" : ""}${change.toFixed(2)} kg`;
+        summary.append(
+          document.createTextNode(`Overall change: ${first.date} (${first.best_e1rm.toFixed(2)} kg) to ${latest.date} (${latest.best_e1rm.toFixed(2)} kg): `)
+        );
+        const changeText = document.createElement("strong");
+        changeText.textContent = changeLabel;
+        summary.append(changeText);
+      }
+      container.append(summary);
+
+      const svg = createSvgElement("svg", {
+        viewBox: `0 0 ${width} ${height}`,
+        role: "img",
+        "aria-label": "Daily best estimated one-rep max progression by workout date"
+      });
+      svg.append(createSvgElement("title", {}, "Daily best e1RM progression"));
+      svg.append(createSvgElement(
+        "desc",
+        {},
+        "A line chart of the highest Epley estimated one-rep max for each workout date."
+      ));
+
+      for (let tick = 0; tick <= 4; tick += 1) {
+        const fraction = tick / 4;
+        const y = margin.top + fraction * plotHeight;
+        const value = yMax - fraction * yRange;
+        svg.append(createSvgElement("line", {
+          x1: margin.left,
+          y1: y,
+          x2: width - margin.right,
+          y2: y,
+          class: "chart-gridline"
+        }));
+        svg.append(createSvgElement("text", {
+          x: margin.left - 10,
+          y: y + 4,
+          "text-anchor": "end",
+          class: "chart-label"
+        }, `${value.toFixed(1)} kg`));
+      }
+
+      const axisBottom = margin.top + plotHeight;
+      svg.append(createSvgElement("line", {
+        x1: margin.left,
+        y1: margin.top,
+        x2: margin.left,
+        y2: axisBottom,
+        class: "chart-axis"
+      }));
+      svg.append(createSvgElement("line", {
+        x1: margin.left,
+        y1: axisBottom,
+        x2: width - margin.right,
+        y2: axisBottom,
+        class: "chart-axis"
+      }));
+      svg.append(createSvgElement("text", {
+        x: 18,
+        y: margin.top + plotHeight / 2,
+        transform: `rotate(-90 18 ${margin.top + plotHeight / 2})`,
+        "text-anchor": "middle",
+        class: "chart-label"
+      }, "Best e1RM (kg)"));
+      svg.append(createSvgElement("text", {
+        x: margin.left + plotWidth / 2,
+        y: height - 12,
+        "text-anchor": "middle",
+        class: "chart-label"
+      }, "Workout date"));
+
+      const positions = points.map((point, index) => ({
+        point,
+        x: xPosition(index),
+        y: yPosition(point.best_e1rm)
+      }));
+      if (positions.length > 1) {
+        svg.append(createSvgElement("polyline", {
+          points: positions.map(position => `${position.x},${position.y}`).join(" "),
+          class: "chart-line"
+        }));
+      }
+
+      const dateLabelIndexes = new Set([0, points.length - 1]);
+      for (let label = 1; label < Math.min(points.length, 5) - 1; label += 1) {
+        dateLabelIndexes.add(Math.round(label * (points.length - 1) / (Math.min(points.length, 5) - 1)));
+      }
+      for (const index of dateLabelIndexes) {
+        const position = positions[index];
+        const anchor = index === 0
+          ? (points.length === 1 ? "middle" : "start")
+          : index === points.length - 1 ? "end" : "middle";
+        svg.append(createSvgElement("text", {
+          x: position.x,
+          y: axisBottom + 22,
+          "text-anchor": anchor,
+          class: "chart-label"
+        }, position.point.date));
+      }
+
+      positions.forEach((position, index) => {
+        const endpoint = index === 0 || index === points.length - 1;
+        const circle = createSvgElement("circle", {
+          cx: position.x,
+          cy: position.y,
+          r: endpoint ? 6 : 4,
+          class: endpoint ? "chart-point endpoint" : "chart-point",
+          tabindex: 0,
+          "aria-label": `${position.point.date}: best e1RM ${position.point.best_e1rm.toFixed(2)} kg`
+        });
+        circle.append(createSvgElement(
+          "title",
+          {},
+          `${position.point.date} · Best e1RM: ${position.point.best_e1rm.toFixed(2)} kg`
+        ));
+        svg.append(circle);
+      });
+
+      if (points.length === 1) {
+        const position = positions[0];
+        svg.append(createSvgElement("text", {
+          x: position.x,
+          y: Math.max(margin.top + 14, position.y - 14),
+          "text-anchor": "middle",
+          class: "chart-label"
+        }, `${points[0].date} · ${points[0].best_e1rm.toFixed(2)} kg`));
+      }
+      container.append(svg);
+    }
+
+    function lastEntryStorageKey(username) {
+      return `gymTrackerLastEntry:${username.toLowerCase()}`;
+    }
+
+    function exerciseKey(exercise) {
+      return exercise.trim().toLowerCase();
+    }
+
+    function saveUserFormState() {
+      if (!activeUsername) return true;
+      try {
+        sessionStorage.setItem(lastEntryStorageKey(activeUsername), JSON.stringify({
+          lastLoggedEntry,
+          repRanges
+        }));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function saveLastLoggedEntry(record, repRange) {
+      lastLoggedEntry = {
+        date: record.date,
+        exercise: record.exercise,
+        load: record.load,
+        reps: record.reps,
+        set_number: record.set_number,
+        rep_range: repRange
+      };
+      repRanges[exerciseKey(record.exercise)] = repRange;
+      return saveUserFormState();
+    }
+
+    function removeSavedLastLoggedEntry(username) {
+      try {
+        sessionStorage.removeItem(lastEntryStorageKey(username));
+      } catch {
+        return false;
+      }
+      return true;
+    }
+
+    function restoreLastLoggedEntry(username) {
+      lastLoggedEntry = null;
+      repRanges = Object.create(null);
+      try {
+        const saved = sessionStorage.getItem(lastEntryStorageKey(username));
+        if (saved) {
+          const state = JSON.parse(saved);
+          const entry = state.lastLoggedEntry || state;
+          if (
+            entry &&
+            typeof entry.date === "string" &&
+            typeof entry.exercise === "string" &&
+            Number.isFinite(entry.load) &&
+            Number.isInteger(entry.reps) &&
+            Number.isInteger(entry.set_number) &&
+            entry.set_number > 0
+          ) {
+            lastLoggedEntry = entry;
+          }
+          if (state.repRanges && typeof state.repRanges === "object" && !Array.isArray(state.repRanges)) {
+            for (const [exercise, repRange] of Object.entries(state.repRanges)) {
+              if (typeof repRange === "string") repRanges[exerciseKey(exercise)] = repRange;
+            }
+          }
+          if (lastLoggedEntry && typeof lastLoggedEntry.rep_range === "string") {
+            const key = exerciseKey(lastLoggedEntry.exercise);
+            if (!(key in repRanges)) repRanges[key] = lastLoggedEntry.rep_range;
+          }
+        }
+      } catch {
+        removeSavedLastLoggedEntry(username);
+      }
+      if (lastLoggedEntry) fillLogForm(lastLoggedEntry);
+    }
+
+    function fillLogForm(entry) {
+      const form = document.getElementById("log-form");
+      form.elements.date.value = entry.date;
+      form.elements.exercise.value = entry.exercise;
+      form.elements.load.value = entry.load;
+      form.elements.reps.value = entry.reps;
+      form.elements.rep_range.value = repRanges[exerciseKey(entry.exercise)] || "";
+      form.elements.set_number.value = nextSetNumber(entry, entry.date, entry.exercise);
+    }
+
+    function updateRepRangeForExercise(exercise, formId) {
+      const key = exerciseKey(exercise);
+      const range = repRanges[key] || "";
+      const form = document.getElementById(formId);
+      if (form.elements.exercise.value.trim() && exerciseKey(form.elements.exercise.value) === key) {
+        form.elements.rep_range.value = range;
+      }
+    }
+
+    function rememberRepRange(exercise, range, formId) {
+      const normalizedExercise = exercise.trim();
+      if (!normalizedExercise) return;
+      const key = exerciseKey(normalizedExercise);
+      repRanges[key] = range.trim();
+      saveUserFormState();
+      const otherFormId = formId === "log-form" ? "recommend-form" : "log-form";
+      updateRepRangeForExercise(normalizedExercise, otherFormId);
+    }
+
+    function nextSetNumber(entry, dateValue, exerciseValue) {
+      return dateValue === entry.date && exerciseValue.trim().toLowerCase() === entry.exercise.toLowerCase()
+        ? entry.set_number + 1
+        : 1;
+    }
+
+    async function request(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) {
+        const error = new Error(data.error || "Request failed.");
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    }
+
+    function showMessage(id, text, isError = false) {
+      const element = document.getElementById(id);
+      element.textContent = text;
+      element.classList.toggle("error", isError);
+    }
+
+    function paramsFrom(form, fields) {
+      const values = new FormData(form);
+      const params = new URLSearchParams();
+      for (const field of fields) {
+        const value = values.get(field);
+        if (value) params.set(field, value.toString());
+      }
+      return params.toString();
+    }
+
+    function showCurrentPage() {
+      const onBenchmarks = window.location.pathname === "/benchmarks";
+      document.getElementById("tracker-main").hidden = onBenchmarks;
+      document.getElementById("benchmark-main").hidden = !onBenchmarks;
+      for (const link of document.querySelectorAll("#workspace-nav a")) {
+        if (link.dataset.page === (onBenchmarks ? "benchmarks" : "dashboard")) {
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      }
+    }
+
+    function renderBenchmarkResults(result) {
+      const container = document.getElementById("benchmark-results");
+      container.replaceChildren();
+      for (const dataset of result.datasets) {
+        const section = document.createElement("section");
+        const heading = document.createElement("h3");
+        heading.textContent = `${dataset.size.toLocaleString()} synthetic records`;
+        section.append(heading);
+
+        const maxRuntime = Math.max(...dataset.rows.map(row => row.measured_avg_ms), 0);
+        const tableScroll = document.createElement("div");
+        tableScroll.className = "table-scroll";
+        const table = document.createElement("table");
+        table.className = "comparison-table";
+        const thead = document.createElement("thead");
+        const header = document.createElement("tr");
+        for (const label of [
+          "Algorithm / Data Structure",
+          "Theoretical Time Complexity",
+          "Measured Avg Runtime (ms)",
+          "Relative Speedup",
+          "Correctness",
+          "Why We Picked This"
+        ]) {
+          const cell = document.createElement("th");
+          cell.scope = "col";
+          cell.textContent = label;
+          header.append(cell);
+        }
+        thead.append(header);
+        table.append(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const row of dataset.rows) {
+          const tr = document.createElement("tr");
+          const algorithm = document.createElement("td");
+          algorithm.textContent = row.algorithm;
+          tr.append(algorithm);
+          const complexity = document.createElement("td");
+          complexity.textContent = row.complexity;
+          tr.append(complexity);
+          const runtime = document.createElement("td");
+          runtime.append(document.createTextNode(Number(row.measured_avg_ms).toFixed(6)));
+          const track = document.createElement("div");
+          track.className = "runtime-bar-track";
+          track.setAttribute("aria-label", `Runtime bar for ${row.algorithm}`);
+          const bar = document.createElement("div");
+          bar.className = "runtime-bar";
+          bar.style.width = `${maxRuntime ? Math.max(0.5, row.measured_avg_ms / maxRuntime * 100) : 0}%`;
+          track.append(bar);
+          runtime.append(track);
+          tr.append(runtime);
+          const speedup = document.createElement("td");
+          speedup.textContent = row.relative_speedup === null
+            ? "n/a"
+            : `${Number(row.relative_speedup).toFixed(3)}×${row.baseline ? " (baseline)" : ""}`;
+          tr.append(speedup);
+          const correctness = document.createElement("td");
+          correctness.className = row.correct ? "correctness" : "correctness fail";
+          correctness.textContent = row.correct ? "PASS" : "FAIL";
+          tr.append(correctness);
+          const why = document.createElement("td");
+          why.className = "why-copy";
+          why.textContent = row.why;
+          tr.append(why);
+          tbody.append(tr);
+        }
+        table.append(tbody);
+        tableScroll.append(table);
+        section.append(tableScroll);
+        container.append(section);
+      }
+    }
+
+    function clearWorkspace() {
+      for (const id of ["log-form", "history-form", "analytics-form", "recommend-form", "benchmark-form"]) {
+        document.getElementById(id).reset();
+      }
+      for (const id of ["history-results", "analytics-results", "pr-results"]) {
+        document.getElementById(id).replaceChildren();
+      }
+      document.getElementById("history-trend").replaceChildren();
+      for (const id of ["log-message", "history-message", "analytics-message", "recommend-message", "benchmark-message"]) {
+        showMessage(id, "");
+      }
+      document.getElementById("benchmark-results").replaceChildren();
+    }
+
+    function showWorkspace(username) {
+      clearWorkspace();
+      activeUsername = username;
+      restoreLastLoggedEntry(username);
+      for (const id of ["login-message", "register-message", "auth-message"]) {
+        showMessage(id, "");
+      }
+      document.getElementById("signed-in-user").textContent = username;
+      document.getElementById("auth-view").hidden = true;
+      document.getElementById("tracker-workspace").hidden = false;
+      showCurrentPage();
+    }
+
+    function showAuthentication() {
+      if (activeUsername) {
+        removeSavedLastLoggedEntry(activeUsername);
+      }
+      activeUsername = null;
+      lastLoggedEntry = null;
+      repRanges = Object.create(null);
+      clearWorkspace();
+      for (const id of ["login-message", "register-message", "auth-message"]) {
+        showMessage(id, "");
+      }
+      document.getElementById("tracker-workspace").hidden = true;
+      document.getElementById("auth-view").hidden = false;
+      if (window.location.pathname !== "/") {
+        history.replaceState(null, "", "/");
+      }
+    }
+
+    async function submitAuthentication(event, endpoint, messageId) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const payload = Object.fromEntries(new FormData(form).entries());
+      try {
+        const data = await request(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        form.reset();
+        showWorkspace(data.username);
+      } catch (error) {
+        showMessage(messageId, error.message, true);
+      }
+    }
+
+    document.getElementById("login-form").addEventListener("submit", event =>
+      submitAuthentication(event, "/api/login", "login-message")
+    );
+    document.getElementById("register-form").addEventListener("submit", event =>
+      submitAuthentication(event, "/api/register", "register-message")
+    );
+    document.getElementById("logout-button").addEventListener("click", async () => {
+      try {
+        await request("/api/logout", { method: "POST" });
+        showAuthentication();
+      } catch (error) {
+        showMessage("recommend-message", error.message, true);
+      }
+    });
+
+    for (const link of document.querySelectorAll("#workspace-nav a")) {
+      link.addEventListener("click", event => {
+        event.preventDefault();
+        history.pushState(null, "", link.href);
+        showCurrentPage();
+      });
+    }
+    window.addEventListener("popstate", showCurrentPage);
+
+    document.getElementById("reset-log-form").addEventListener("click", () => {
+      document.getElementById("log-form").reset();
+      if (activeUsername) {
+        removeSavedLastLoggedEntry(activeUsername);
+      }
+      lastLoggedEntry = null;
+      repRanges = Object.create(null);
+      showMessage("log-message", "");
+    });
+
+    for (const fieldName of ["date", "exercise"]) {
+      document.querySelector(`#log-form [name="${fieldName}"]`).addEventListener("input", () => {
+        const form = document.getElementById("log-form");
+        if (fieldName === "exercise" && lastLoggedEntry) {
+          form.elements.set_number.value = nextSetNumber(
+            lastLoggedEntry,
+            form.elements.date.value,
+            form.elements.exercise.value
+          );
+        } else if (fieldName === "date" && lastLoggedEntry) {
+          form.elements.set_number.value = nextSetNumber(
+            lastLoggedEntry,
+            form.elements.date.value,
+            form.elements.exercise.value
+          );
+        }
+      });
+    }
+
+    for (const formId of ["log-form", "recommend-form"]) {
+      const form = document.getElementById(formId);
+      form.elements.exercise.addEventListener("input", () =>
+        updateRepRangeForExercise(form.elements.exercise.value, formId)
+      );
+      form.elements.rep_range.addEventListener("input", event =>
+        rememberRepRange(form.elements.exercise.value, event.currentTarget.value, formId)
+      );
+    }
+
+    document.getElementById("log-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = new FormData(form);
+      const payload = Object.fromEntries(values.entries());
+      try {
+        const data = await request("/api/workouts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const defaultsPersisted = saveLastLoggedEntry(
+          data.record,
+          form.elements.rep_range.value.trim()
+        );
+        fillLogForm(lastLoggedEntry);
+        const persistenceNotice = defaultsPersisted
+          ? "The form is ready for the next set."
+          : "The form is ready for the next set; defaults will be remembered until you leave this page.";
+        showMessage("log-message", `Saved ${formatRecord(data.record)}. ${persistenceNotice}`);
+      } catch (error) {
+        showMessage("log-message", error.message, true);
+      }
+    });
+
+    document.getElementById("history-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const query = paramsFrom(event.currentTarget, ["exercise", "start_date", "end_date"]);
+      const list = document.getElementById("history-results");
+      list.replaceChildren();
+      document.getElementById("history-trend").replaceChildren();
+      try {
+        const data = await request(`/api/history?${query}`);
+        const records = Array.isArray(data.records) ? data.records : [];
+        const serverTrend = Array.isArray(data.trend) ? data.trend : [];
+        const hasValidServerTrend = serverTrend.length > 0 && serverTrend.every(
+          point => point && typeof point.date === "string" && Number.isFinite(point.best_e1rm)
+        );
+        const trend = records.length === 0
+          ? []
+          : hasValidServerTrend ? serverTrend : buildDailyTrendFromRecords(records);
+        renderE1rmTrend(trend, records.length > 0);
+        for (const record of records) {
+          const item = document.createElement("li");
+          item.textContent = formatRecord(record);
+          list.append(item);
+        }
+        showMessage("history-message", records.length ? `${records.length} set(s) found.` : "No matching workout records.");
+      } catch (error) {
+        showMessage("history-message", error.message, true);
+      }
+    });
+
+    document.getElementById("analytics-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const fields = ["exercise", "start_date", "end_date"];
+      const query = paramsFrom(event.currentTarget, fields);
+      const summaryList = document.getElementById("analytics-results");
+      const prs = document.getElementById("pr-results");
+      summaryList.replaceChildren();
+      prs.replaceChildren();
+      try {
+        const [analytics, ranking] = await Promise.all([
+          request(`/api/analytics?${query}`),
+          request(`/api/prs?${new URLSearchParams({ exercise: new FormData(event.currentTarget).get("exercise") })}`)
+        ]);
+        const addResult = text => {
+          const item = document.createElement("li");
+          item.textContent = text;
+          summaryList.append(item);
+        };
+        const progression = analytics.progression;
+        if (progression) {
+          const change = progression.percentage_change === null ? "n/a" : `${progression.percentage_change.toFixed(1)}%`;
+          addResult(`${progression.session_count} sessions · ${progression.first_date}: ${progression.first_e1rm.toFixed(1)} kg → ${progression.latest_date}: ${progression.latest_e1rm.toFixed(1)} kg · change ${progression.change.toFixed(1)} kg (${change})`);
+        } else {
+          addResult("No workout history found.");
+        }
+        if (analytics.range_best_e1rm !== null) addResult(`Range best e1RM: ${analytics.range_best_e1rm.toFixed(1)} kg`);
+        for (const record of ranking.records) {
+          const item = document.createElement("li");
+          item.textContent = formatRecord(record);
+          prs.append(item);
+        }
+        showMessage("analytics-message", ranking.records.length ? "Top personal records:" : "No personal records found.");
+      } catch (error) {
+        showMessage("analytics-message", error.message, true);
+      }
+    });
+
+    document.getElementById("recommend-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const query = paramsFrom(event.currentTarget, ["exercise", "rep_range"]);
+      try {
+        const data = await request(`/api/recommendation?${query}`);
+        showMessage("recommend-message", `Suggested target: ${data.sets} sets × ${data.reps} reps at ${data.load} kg. ${data.explanation}`);
+      } catch (error) {
+        showMessage("recommend-message", error.message, true);
+      }
+    });
+
+    document.getElementById("benchmark-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = document.getElementById("run-benchmark-button");
+      const values = new FormData(form);
+      button.disabled = true;
+      showMessage("benchmark-message", "Running comparisons and verifying results...");
+      document.getElementById("benchmark-results").replaceChildren();
+      try {
+        const data = await request("/api/benchmarks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(Object.fromEntries(values.entries()))
+        });
+        renderBenchmarkResults(data);
+        showMessage("benchmark-message", "Comparison complete. PASS badges confirm matching outputs.");
+      } catch (error) {
+        showMessage("benchmark-message", error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function initialize() {
+      try {
+        const data = await request("/api/me");
+        showWorkspace(data.username);
+      } catch (error) {
+        showAuthentication();
+        if (error.status !== 401) showMessage("auth-message", error.message, true);
+      }
+    }
+    initialize();
+  </script>
+</body>
+</html>
